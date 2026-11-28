@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Practice</title>
+  <meta name="description" content="See how each Ashtanga posture and series affects muscles, organs and the nervous system, and design a sequence for how you feel.">
+  <link rel="stylesheet" href="styles.css?v=43">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>Daily Practice</h1>
+      <p class="tag">Tool in progress, built with the help of AI. Use at your own risk!</p>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-view="explore" aria-selected="true">Explore</button>
+      <button role="tab" data-view="prescribe" aria-selected="false">Design</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ Explore ============ -->
+    <section id="view-explore" class="view explore">
+      <aside class="library panel">
+        <input type="search" id="search" placeholder="Search postures…" aria-label="Search postures">
+        <div id="library"></div>
+      </aside>
+
+      <div class="stage panel">
+        <div class="layer-tabs" id="layer-tabs-explore"></div>
+        <div id="map-explore"></div>
+        <div class="legend" id="legend-explore"></div>
+      </div>
+
+      <aside class="details panel" id="details" aria-live="polite"></aside>
+    </section>
+
+    <!-- ============ Design ============ -->
+    <section id="view-prescribe" class="view prescribe" hidden>
+      <form class="rx-form panel" id="rx-form">
+        <label for="rx-text" class="rx-label">How are you feeling, or what do you want from today’s practice?</label>
+        <textarea id="rx-text" rows="3" placeholder="e.g. My quads are very sore from running and I feel a bit wired. 1.5 hours."></textarea>
+        <div class="chips" id="rx-chips"></div>
+        <div class="rx-row">
+          <label class="field">Time
+            <span class="time-input"><input type="number" id="rx-minutes" min="10" max="180" step="5" value="60"> min</span>
+          </label>
+          <fieldset class="field seg">
+            <legend>Approach</legend>
+            <label><input type="radio" name="rx-approach" value="ashtanga" checked> Ashtanga</label>
+            <label><input type="radio" name="rx-approach" value="vk"> Vinyasa Krama <span class="muted">(slower, tailored, with preparation)</span></label>
+          </fieldset>
+          <fieldset class="field seg">
+            <legend>My practice</legend>
+            <label><input type="radio" name="rx-level" value="primary" checked> Primary</label>
+            <label><input type="radio" name="rx-level" value="intermediate"> Primary + Intermediate</label>
+            <label><input type="radio" name="rx-level" value="advanced"> + Advanced A</label>
+            <label><input type="radio" name="rx-level" value="advancedB"> + Advanced B</label>
+          </fieldset>
+          <label class="check"><input type="checkbox" id="rx-pranayama"> End with pranayama</label>
+          <label class="check"><input type="checkbox" id="rx-press"> Add press handstand prep <span class="muted">(Handstand Factory, ~30 min)</span></label>
+          <button type="submit" class="primary-btn">Design a sequence</button>
+        </div>
+      </form>
+
+      <div class="rx-result" id="rx-result" hidden>
+        <div class="rx-seq panel">
+          <div id="rx-understood"></div>
+          <ol id="rx-list" class="rx-list"></ol>
+          <div id="rx-notes"></div>
+        </div>
+        <div class="stage panel rx-stage">
+          <div class="rx-stage-head">
+            <h3 id="rx-map-title">Whole sequence</h3>
+            <button type="button" class="link-btn" id="rx-map-reset" hidden>Show whole sequence</button>
+          </div>
+          <div class="layer-tabs" id="layer-tabs-rx"></div>
+          <div id="map-rx"></div>
+          <div class="legend" id="legend-rx"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Educational, not medical advice. Muscle effects are anatomical; organ and nervous-system effects mostly reflect traditional Ashtanga teaching and plausible mechanisms, and are marked as such. Practise with a qualified teacher and see a clinician for pain or injury.
+    <br><a href="https://sharathyogacentre.com/authorised-teachers-directory/" target="_blank" rel="noopener">Find an authorised Ashtanga teacher in your region</a> (Sharath Yoga Centre directory).
+    <br>Posture photos and full descriptions: <a href="https://ayi.info/en/ashtanga-yoga/practice-series" target="_blank" rel="noopener">Ronald Steiner, AYI</a>. This app links to his pages and does not copy his content.
+    <br>Vinyasa Krama sequences and pranayama: <a href="https://www.hachettebookgroup.com/titles/srivatsa-ramaswami/the-complete-book-of-vinyasa-yoga/9781569244029" target="_blank" rel="noopener">Srivatsa Ramaswami, <em>The Complete Book of Vinyasa Yoga</em></a>. Descriptions here are this app's own.
+    <br>Effects are tagged with how they are backed and linked to their sources (studies via PubMed, OpenStax <em>Anatomy and Physiology 2e</em>, and the traditional texts).
+    <br>Body outline illustration by Adriana Danaila. Heart icon from <a href="https://iconoir.com" target="_blank" rel="noopener">Iconoir</a> (MIT licence).
+    <br>Press prep drills and sets: <a href="https://handstandfactory.com/press-prep/session/" target="_blank" rel="noopener">Handstand Factory, Press Prep Training Session</a>.
+  </footer>
+
+  <script src="js/regions.js?v=43"></script>
+  <script src="js/shapes.js?v=43"></script>
+  <script src="js/postures.js?v=43"></script>
+  <script src="js/sources.js?v=43"></script>
+  <script src="js/vinyasakrama.js?v=43"></script>
+  <script src="js/ayi.js?v=43"></script>
+  <script src="js/poses.js?v=43"></script>
+  <script src="js/figures.js?v=43"></script>
+  <script src="js/bodymap.js?v=43"></script>
+  <script src="js/recommend.js?v=43"></script>
+  <script src="js/vk.js?v=43"></script>
+  <script src="js/app.js?v=43"></script>
+</body>
+</html>
