@@ -58,6 +58,61 @@ window.AB = window.AB || {};
     return plan.map(([id, w, hold]) => ({ p: AB.byId[id], sec: Math.max(60, Math.round((seconds * w) / total / 30) * 30), hold }));
   };
 
+  /* ---- Editing a finished sequence: remove, then refill or add by hand ---- */
+  // A sequence item for posture p, timed for the result's approach, placed at the given section and order.
+  AB.makeItem = function (r, p, { section, seq, role = 'manual', reasons = [] } = {}) {
+    const vk = r.approach === 'vk';
+    const it = { p, role, section, seq, breaths: vk ? Math.min(p.b, 6) : p.b, reps: p.reps ?? 2, rounds: 1, reasons };
+    it.sec = p.fixed ? p.fixed : vk ? AB.vkSeconds(p, it.breaths, it.reps) : AB.postureSeconds(p, it.breaths);
+    if (vk && !p.fixed) {
+      const side = p.s === 2 ? ' each side' : '';
+      it.hold = !it.reps ? `${it.breaths} slow breaths${side}` : `${it.reps}× with the breath, then ${it.breaths} breaths${side}`;
+    }
+    return it;
+  };
+
+  // Recompute an item's time (and Vinyasa Krama hold text) after its breaths, rounds or reps change.
+  AB.retime = function (r, it) {
+    const p = it.p;
+    if (p.series === 'sun') { it.sec = p.fixed * it.rounds; return; }
+    if (p.id === 'savasana' || p.fixed) return; // minutes were set directly
+    if (r.approach === 'vk' || it.secOverride != null) {
+      it.sec = AB.vkSeconds(p, it.breaths, it.reps);
+      if (it.secOverride != null) it.secOverride = it.sec;
+      const side = p.s === 2 ? ' each side' : '';
+      it.hold = !it.reps ? `${it.breaths} slow breaths${side}` : `${it.reps}× with the breath, then ${it.breaths} breaths${side}`;
+    } else {
+      it.sec = AB.postureSeconds(p, it.breaths) * it.rounds;
+    }
+  };
+
+  // Postures that could go in this sequence: allowed for the approach and level, not already in it,
+  // not removed by you, and not ruled out by what you said.
+  AB.candidatesFor = function (r, manual = false) {
+    const inSeq = new Set(r.items.map((it) => it.p.id));
+    const levelSeries = new Set(AB.LEVELS[r.level] || AB.LEVELS.primary);
+    const allowed = (p) => ['sun', 'standing', 'finishing', 'modification', 'pranayama'].includes(p.series) || levelSeries.has(p.series)
+      || ((manual || r.approach === 'vk') && p.vk) || (p.series === 'extras' && r.level !== 'primary') || p.series === 'pressprep';
+    return AB.POSTURES.filter((p) => !inSeq.has(p.id) && !r.removed.includes(p.id) && allowed(p));
+  };
+
+  // Best fill-in for a gap of `sec` seconds: scored against your goals, close to the freed time, and
+  // nothing that needs its own preparation (deep backbends, inversions) or a breathing practice.
+  AB.suggestFill = function (r, sec) {
+    const req = r.req;
+    const list = AB.candidatesFor(r).filter((p) => p.series !== 'pranayama' && p.series !== 'pressprep' && p.id !== 'savasana'
+      && !p.tags.includes('deepBackbend') && !p.tags.includes('inversion') && !(AB.chainFor(p) && AB.chainFor(p).prep.length)
+      && !AB.exclusionReason(p, req, { maxLevel: r.maxLevel || 2 }));
+    let best = null;
+    for (const p of list) {
+      const it = AB.makeItem(r, p, {});
+      const fit = -Math.abs(it.sec - sec) / 60;
+      const score = (r.hasGoals ? AB.scorePosture(p, req).score : 0) + fit * 0.8 - (it.sec > sec + 60 ? 3 : 0);
+      if (!best || score > best.score) best = { p, score };
+    }
+    return best && best.p;
+  };
+
   /* ---- Vinyasa Krama builder ---- */
   const RANK = { 'vk-feet': 0, pressprep: 0.5, 'vk-triangle': 1, 'vk-oneleg': 2, 'vk-bow': 3, 'vk-supine': 4, 'vk-asym': 5, 'vk-seated': 6, 'vk-inverted': 7, 'vk-meditative': 8, 'vk-lotus': 9, pranayama: 10, rest: 11 };
   AB.VK_RANK = RANK;
@@ -139,7 +194,7 @@ window.AB = window.AB || {};
     };
 
     if (hasGoals) {
-      const ranked = pool.map((p) => ({ p, ...scoreOf(p) })).filter((x) => x.score >= 1.5).sort((a, b) => b.score - a.score);
+      const ranked = AB.goalOrder(pool.map((p) => ({ p, ...scoreOf(p) })).filter((x) => x.score >= 1.5), req);
       let n = 0;
       for (const x of ranked) if (tryAdd(x.p, 'targeted', n < 3)) n++;
       // Round out with a gentle general practice if time remains.
@@ -147,6 +202,12 @@ window.AB = window.AB || {};
     } else {
       for (const id of GENERAL) { const p = AB.byId[id]; if (p && allowed(p)) tryAdd(p, 'practice'); }
       notes.push('No specific goal given, so this is a balanced Vinyasa Krama practice: one or two subroutines from most of the ten sequences, each with its counterpose.');
+    }
+
+    const goalSec = items.filter((it) => it.role === 'targeted').reduce((a, it) => a + it.sec, 0);
+    if (hasGoals && goalSec < budget * 0.15) {
+      const extras = [pressPrep && 'press prep', pranayama && 'pranayama'].filter(Boolean);
+      notes.push(`Only ${Math.round(goalSec / 60)} min went to postures for your goals; Vinyasa Krama moves slowly${extras.length ? ` and ${extras.join(' and ')} took a large share` : ''}. Allow more time${extras.length ? ` or leave out ${extras.join(' or ')}` : ''} for a more targeted practice.`);
     }
 
     // 4. Pranayama, then rest.
@@ -195,6 +256,6 @@ window.AB = window.AB || {};
     const sw = items.filter((it) => it.role === 'prep').map((it) => it.prepFor);
     if (sw.length) notes.unshift(`Preparation is added before ${[...new Set(sw)].join(', ')}, and counterposes after: in Vinyasa Krama you don't go into a demanding posture cold, and each one is followed by a posture that moves the spine the other way.`);
     items.forEach((it) => { if (it.role === 'prep') it.reasons = [`Prepares for ${it.prepFor}`]; });
-    return { items, totalSec: used(), budgetSec: budget, excluded, notes: [...req.notes, ...notes], req, hasGoals, approach: 'vk' };
+    return { items, totalSec: used(), budgetSec: budget, excluded, notes: [...req.notes, ...notes], req, hasGoals, approach: 'vk', level, maxLevel: maxLvl, removed: [] };
   };
 })();

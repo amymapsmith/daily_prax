@@ -289,12 +289,22 @@
     mapR.setHighlights(AB.aggregateHighlights(r.items.map((it) => ({ p: it.p, weight: it.sec }))));
     $('#rx-map-title').textContent = 'Whole sequence';
     $('#rx-map-reset').hidden = true;
+    r.active = null;
     document.querySelectorAll('#rx-list .rx-item').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('#rx-list .row-adjust').forEach((x) => x.remove());
+    stageR.render();
+  }
+  function showPosture(i) {
+    const r = lastResult;
+    const it = r.items[i];
+    mapR.setHighlights(AB.highlightsForPosture(it.p));
+    $('#rx-map-title').textContent = `${it.p.sk} — ${it.p.en}`;
+    $('#rx-map-reset').hidden = false;
     stageR.render();
   }
   $('#rx-map-reset').addEventListener('click', showWholeSequence);
 
-  function renderResult(r) {
+  function renderResult(r, { scroll = true } = {}) {
     $('#rx-result').hidden = false;
     const { req } = r;
     const chips = [...req.targets.map((t) => AB.describeTarget(t)), ...req.themes];
@@ -307,7 +317,9 @@
 
     let html = '';
     let lastSection = null;
+    const slotAt = r.slot ? Math.min(r.slot.index, r.items.length) : -1;
     r.items.forEach((it, i) => {
+      if (i === slotAt && it.section !== r.slot.section) html += slotHTML(r);
       if (it.section !== lastSection) {
         const secTotal = r.items.filter((x) => x.section === it.section).reduce((a, x) => a + x.sec, 0);
         html += `<li class="sec-head"><span>${SECTION_LABEL[it.section]}</span><span>${mins(secTotal)}</span></li>`;
@@ -316,17 +328,22 @@
       const p = it.p;
       const hold = p.id === 'savasana' ? '' : it.hold ? esc(it.hold) : p.rx ? esc(p.rx) : p.fixed ? `${it.rounds} round${it.rounds > 1 ? 's' : ''}` :
         `${it.breaths} breaths${p.s === 2 ? ' each side' : ''}${p.k > 1 ? ` × ${p.k}` : ''}`;
-      const badge = { targeted: 'For you', prep: 'Preparation', counter: 'Counterpose', closing: it.counter ? 'Counterpose' : '' }[it.role] || '';
-      html += `<li><button type="button" class="rx-item${it.role === 'targeted' ? ' targeted' : ''}" data-i="${i}">${AB.renderPose(p.id, { thumb: true })}
+      const badge = { targeted: 'For you', prep: 'Preparation', counter: 'Counterpose', closing: it.counter ? 'Counterpose' : '', fill: 'Fill-in', manual: 'Added by you' }[it.role] || '';
+      if (i === slotAt && it.section === r.slot.section) html += slotHTML(r);
+      const isRest = it.section === 'rest';
+      html += `<li class="rx-row${isRest ? ' fixed' : ''}" data-i="${i}">${isRest ? '' : `<button type="button" class="grip" data-grip="${i}" title="Drag to move (or use the arrow keys)" aria-label="Move ${esc(p.sk)}: press up or down arrow">⠿</button>`}<button type="button" class="rx-item${it.role === 'targeted' ? ' targeted' : ''}${r.active === i ? ' active' : ''}" data-i="${i}">${AB.renderPose(p.id, { thumb: true })}
         <span class="rx-name"><span class="sk">${esc(p.sk)}${p.doc === 'low' ? ' <span class="lowmark" title="Sparsely documented — best estimate">≈</span>' : ''}</span><span class="en">${esc(p.en)}</span></span>
         <span class="rx-meta">${hold}${it.longHold ? ' <em>(long hold)</em>' : ''}<span class="dur">${mins(it.sec)}</span></span>
         ${badge ? `<span class="badge">${badge}</span>` : ''}
-        ${p.rxRest ? `<span class="why">${esc(p.rxRest)}</span>` : it.reasons.length ? `<span class="why">${it.reasons.map(esc).join(' · ')}</span>` : ''}</button>${ayiRowLink(p)}</li>`;
+        ${p.rxRest ? `<span class="why">${esc(p.rxRest)}</span>` : it.reasons.length ? `<span class="why">${it.reasons.map(esc).join(' · ')}</span>` : ''}</button>${ayiRowLink(p)}<span class="row-tools"><button type="button" class="row-btn add-above" data-add="above" data-i="${i}" title="Add a posture above" aria-label="Add a posture above ${esc(p.sk)}">＋</button>${isRest ? '' : `<button type="button" class="row-btn rx-remove" data-remove="${i}" title="Remove from the sequence" aria-label="Remove ${esc(p.sk)} from the sequence">✕</button>
+        <button type="button" class="row-btn add-below" data-add="below" data-i="${i}" title="Add a posture below" aria-label="Add a posture below ${esc(p.sk)}">＋</button>`}</span>${r.active === i ? adjustHTML(r, it, i) : ''}</li>`;
     });
+    if (slotAt === r.items.length) html += slotHTML(r);
     $('#rx-list').innerHTML = html;
 
     const ex = r.excluded;
     $('#rx-notes').innerHTML = (r.notes.length ? `<ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '') +
+      (r.removed.length ? `<p class="muted removed-note">Removed by you: ${r.removed.map((id) => esc(AB.byId[id].sk)).join(', ')}. Fill-ins won't suggest these again.</p>` : '') +
       (ex.length ? `<details class="excluded"><summary>Left out (${ex.length})</summary><ul>${ex.map((x) => `<li><strong>${esc(x.p.sk)}</strong> — ${esc(x.why)}</li>`).join('')}</ul></details>` : '');
 
     $('#rx-copy').addEventListener('click', () => {
@@ -334,16 +351,201 @@
       let sec = null;
       for (const it of r.items) {
         if (it.section !== sec) { lines.push('', SECTION_LABEL[it.section].toUpperCase()); sec = it.section; }
-        lines.push(`- ${it.p.sk} (${it.p.en})${it.rounds > 1 ? ` x${it.rounds}` : ''}${it.hold ? ` — ${it.hold}` : it.longHold ? ' — 10 breaths' : ''} · ${mins(it.sec)}`);
+        lines.push(`- ${it.p.sk} (${it.p.en})${it.rounds > 1 ? ` x${it.rounds}` : ''}${it.hold ? ` — ${it.hold}` : it.longHold || (it.edited && !it.p.fixed) ? ` — ${it.breaths} breaths` : ''} · ${mins(it.sec)}`);
       }
       navigator.clipboard.writeText(lines.filter((l, i) => l || i).join('\n')).then(() => {
         $('#rx-copy').textContent = 'Copied';
         setTimeout(() => { const b = $('#rx-copy'); if (b) b.textContent = 'Copy as text'; }, 1500);
       }).catch(() => {});
     });
-    showWholeSequence();
-    $('#rx-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!scroll && r.active != null && r.items[r.active]) showPosture(r.active); else showWholeSequence();
+    if (scroll) $('#rx-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (r.slot && r.slot.picking) { const q = $('#rx-list .slot-search'); if (q) q.focus(); }
   }
+
+  /* ---- Remove a posture, then fill the gap with a suggestion or a posture you choose ---- */
+  function slotHTML(r) {
+    const sl = r.slot;
+    let pick = '';
+    if (sl.picking) {
+      const groups = {};
+      for (const p of AB.candidatesFor(r, true)) {
+        if (p.id === 'savasana') continue;
+        const name = (AB.SERIES.find((x) => x.id === p.series) || { name: 'Other' }).name;
+        (groups[name] = groups[name] || []).push(p);
+      }
+      const opts = Object.entries(groups).map(([g, ps]) => `<optgroup label="${esc(g)}">${ps.map((p) =>
+        `<option value="${p.id}">${esc(p.sk)} — ${esc(p.en)} (${mins(AB.makeItem(r, p, {}).sec)})</option>`).join('')}</optgroup>`).join('');
+      pick = `<div class="slot-pick"><input type="search" class="slot-search" placeholder="Search postures…" aria-label="Search postures to add">
+        <p class="slot-empty muted" hidden>No matching postures. It may already be in your sequence, or not allowed at your level.</p>
+        <select class="slot-select" size="8" aria-label="Postures to add">${opts}</select>
+        <button type="button" class="primary-btn small" data-slot="add">Add to sequence</button></div>`;
+    }
+    const head = sl.item ? `Removed <strong>${esc(sl.item.p.sk)}</strong>, freeing ${mins(sl.item.sec)}.` : `Add a posture ${sl.where} <strong>${esc(sl.ref)}</strong>.`;
+    return `<li class="rx-slot"><p>${head}${sl.msg ? ` <span class="muted">${esc(sl.msg)}</span>` : ''}</p>
+      <div class="slot-actions"><button type="button" data-slot="fill">${sl.item ? 'Fill with a suggestion' : 'Suggest one'}</button><button type="button" data-slot="pick">Choose a posture</button>
+      ${sl.item ? '<button type="button" data-slot="undo">Undo</button>' : ''}<button type="button" data-slot="close">${sl.item ? 'Leave the gap' : 'Cancel'}</button></div>${pick}</li>`;
+  }
+
+  const slotReason = (sl) => (sl.item ? `In place of ${sl.item.p.sk}` : `Added ${sl.where} ${sl.ref}`);
+
+  function updateResult() {
+    const r = lastResult;
+    r.totalSec = r.items.reduce((a, it) => a + it.sec, 0);
+    renderResult(r, { scroll: false });
+  }
+
+  function insertAtSlot(it) {
+    const r = lastResult;
+    r.items.splice(Math.min(r.slot.index, r.items.length), 0, it);
+    r.slot = null;
+    updateResult();
+  }
+
+  $('#rx-list').addEventListener('click', (e) => {
+    const r = lastResult;
+    if (!r) return;
+    const ad = e.target.closest('[data-add]');
+    if (ad) {
+      const i = +ad.dataset.i;
+      const ref = r.items[i];
+      const below = ad.dataset.add === 'below';
+      r.active = null;
+      r.slot = { index: below ? i + 1 : i, section: ref.section, seq: ref.seq, item: null, where: below ? 'below' : 'above', ref: ref.p.sk, picking: true };
+      updateResult();
+      return;
+    }
+    const rm = e.target.closest('[data-remove]');
+    if (rm) {
+      r.active = null;
+      const i = +rm.dataset.remove;
+      const it = r.items[i];
+      r.items.splice(i, 1);
+      r.removed.push(it.p.id);
+      r.slot = { index: i, section: it.section, seq: it.seq, item: it };
+      updateResult();
+      return;
+    }
+    const act = e.target.closest('[data-slot]');
+    if (!act || !r.slot) return;
+    const sl = r.slot;
+    const base = { section: sl.section, seq: sl.seq };
+    if (act.dataset.slot === 'fill') {
+      const p = AB.suggestFill(r, sl.item ? sl.item.sec : 90);
+      if (!p) { sl.msg = 'No suitable posture found; choose one instead.'; updateResult(); return; }
+      const why = r.hasGoals ? AB.scorePosture(p, r.req).reasons : [];
+      insertAtSlot(AB.makeItem(r, p, { ...base, role: 'fill', reasons: [slotReason(sl), ...why] }));
+    } else if (act.dataset.slot === 'pick') {
+      sl.picking = !sl.picking; updateResult();
+    } else if (act.dataset.slot === 'add') {
+      const sel = $('#rx-list .slot-select');
+      const id = sel && sel.value;
+      if (!id) { sl.msg = 'Pick a posture from the list first.'; updateResult(); return; }
+      insertAtSlot(AB.makeItem(r, AB.byId[id], { ...base, role: 'manual', reasons: [slotReason(sl)] }));
+    } else if (act.dataset.slot === 'undo') {
+      r.removed = r.removed.filter((id) => id !== sl.item.p.id);
+      insertAtSlot(sl.item);
+    } else if (act.dataset.slot === 'close') {
+      r.slot = null; updateResult();
+    }
+  });
+  $('#rx-list').addEventListener('input', (e) => {
+    if (!e.target.matches('.slot-search')) return;
+    const q = e.target.value.trim().toLowerCase();
+    const sel = $('#rx-list .slot-select');
+    sel.querySelectorAll('option').forEach((o) => { o.hidden = q && !o.textContent.toLowerCase().includes(q); });
+    sel.querySelectorAll('optgroup').forEach((g) => { g.hidden = ![...g.children].some((o) => !o.hidden); });
+    const first = sel.querySelector('option:not([hidden])');
+    sel.value = first ? first.value : '';
+    const hint = $('#rx-list .slot-empty');
+    if (hint) hint.hidden = !!first || !q;
+  });
+  $('#rx-list').addEventListener('dblclick', (e) => {
+    if (e.target.closest('.slot-select option')) $('#rx-list [data-slot="add"]').click();
+  });
+
+  /* ---- Reorder by dragging (mouse anywhere on a row, touch on the grip) or with the arrow keys on the grip ---- */
+  function moveItem(from, to, section) {
+    // to: index the item should end up before, in the list as it is now (rest always stays last).
+    // section: the section it joins; by default the one of the posture it lands in front of.
+    const r = lastResult;
+    const restIdx = r.items.findIndex((x) => x.section === 'rest');
+    if (restIdx >= 0) to = Math.min(to, restIdx);
+    const sameSpot = to === from || to === from + 1;
+    if (sameSpot && (!section || section === r.items[from].section)) return false;
+    const [it] = r.items.splice(from, 1);
+    const at = to > from ? to - 1 : to;
+    const next = r.items[at], prev = r.items[at - 1];
+    const nb = next && next.section !== 'rest' ? next : prev;
+    it.section = section || (nb ? nb.section : it.section);
+    r.items.splice(at, 0, it);
+    r.slot = null; r.active = null;
+    updateResult();
+    return at;
+  }
+
+  let drag = null;
+  let justDragged = false;
+  const list = $('#rx-list');
+  list.addEventListener('pointerdown', (e) => {
+    const li = e.target.closest('li.rx-row');
+    if (!li || li.classList.contains('fixed') || e.button !== 0) return;
+    if (e.target.closest('.row-tools, .row-adjust, a')) return;
+    if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return; // touch: only the grip, so the page still scrolls
+    drag = { li, from: +li.dataset.i, y0: e.clientY, active: false, target: null };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (!drag.active) {
+      if (Math.abs(e.clientY - drag.y0) < 6) return;
+      drag.active = true;
+      drag.li.classList.add('dragging');
+      list.classList.add('is-dragging');
+    }
+    e.preventDefault();
+    drag.li.style.transform = `translateY(${e.clientY - drag.y0}px)`;
+    const rows = [...list.querySelectorAll('li.rx-row:not(.dragging):not(.fixed)')];
+    rows.forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+    // Upper half of a row: drop above it. Lower half: drop below it, staying in that row's section,
+    // so a posture can go at the end of an earlier section, not only the start of the next one.
+    const y = e.clientY;
+    let hit = rows.find((x) => { const b = x.getBoundingClientRect(); return y >= b.top && y < b.bottom; });
+    let after = false;
+    if (hit) after = y >= hit.getBoundingClientRect().top + hit.getBoundingClientRect().height / 2;
+    else {
+      hit = rows.find((x) => x.getBoundingClientRect().top > y); // over a heading or gap: before the next row
+      if (!hit && rows.length) { hit = rows[rows.length - 1]; after = true; }
+    }
+    if (hit) {
+      hit.classList.add(after ? 'drop-after' : 'drop-before');
+      const hi = +hit.dataset.i;
+      drag.to = after ? hi + 1 : hi;
+      drag.section = lastResult.items[hi].section;
+    }
+    if (e.clientY < 70) window.scrollBy(0, -14);
+    else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+  }, { passive: false });
+  const endDrag = () => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.active) return;
+    list.classList.remove('is-dragging');
+    justDragged = true;
+    setTimeout(() => { justDragged = false; }, 50);
+    if (d.to != null && moveItem(d.from, d.to, d.section) !== false) return;
+    updateResult(); // nothing moved: redraw to clear the drag styles
+  };
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+  list.addEventListener('keydown', (e) => {
+    const g = e.target.closest('.grip');
+    if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const i = +g.dataset.grip;
+    const at = moveItem(i, e.key === 'ArrowUp' ? i - 1 : i + 2);
+    if (at !== false) { const ng = list.querySelector(`.grip[data-grip="${at}"]`); if (ng) ng.focus(); }
+  });
 
   function ayiRowLink(p) {
     if (p.src) return `<a class="ayi-row" href="${p.src.url}" target="_blank" rel="noopener" title="${esc(p.src.by)}: ${esc(p.src.name)}">Handstand Factory ↗</a>`;
@@ -353,13 +555,46 @@
 
   $('#rx-list').addEventListener('click', (e) => {
     const b = e.target.closest('.rx-item');
+    if (!b || !lastResult || justDragged) return;
+    const r = lastResult;
+    const i = +b.dataset.i;
+    r.active = r.active === i ? null : i;
+    renderResult(r, { scroll: false });
+  });
+
+  /* ---- Adjust rounds, breaths or minutes for the selected posture ---- */
+  function adjustKind(r, it) {
+    const p = it.p;
+    if (p.series === 'sun') return [['rounds', 'Rounds', it.rounds]];
+    if (p.id === 'savasana' || p.fixed) return [['minutes', 'Minutes', Math.round(it.sec / 60)]];
+    const vkPaced = r.approach === 'vk' || it.secOverride != null;
+    return [['breaths', p.s === 2 ? 'Breaths each side' : 'Breaths', it.breaths], ...(vkPaced ? [['reps', 'Rounds with the breath first', it.reps]] : [])];
+  }
+  function adjustHTML(r, it, i) {
+    return `<div class="row-adjust">${adjustKind(r, it).map(([k, label, v]) => `<span class="adj"><span class="adj-label">${label}</span>
+      <button type="button" data-adj="${k}" data-d="-1" data-i="${i}" aria-label="Fewer ${label.toLowerCase()}">−</button><span class="adj-val">${v}</span>
+      <button type="button" data-adj="${k}" data-d="1" data-i="${i}" aria-label="More ${label.toLowerCase()}">+</button></span>`).join('')}</div>`;
+  }
+  $('#rx-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-adj]');
     if (!b || !lastResult) return;
-    const it = lastResult.items[+b.dataset.i];
-    document.querySelectorAll('#rx-list .rx-item').forEach((x) => x.classList.toggle('active', x === b));
-    mapR.setHighlights(AB.highlightsForPosture(it.p));
-    $('#rx-map-title').textContent = `${it.p.sk} — ${it.p.en}`;
-    $('#rx-map-reset').hidden = false;
-    stageR.render();
+    const r = lastResult;
+    const it = r.items[+b.dataset.i];
+    const d = +b.dataset.d;
+    const k = b.dataset.adj;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    if (k === 'rounds') it.rounds = clamp(it.rounds + d, 1, 12);
+    else if (k === 'breaths') { it.breaths = clamp(it.breaths + d, 1, 40); it.longHold = false; }
+    else if (k === 'reps') it.reps = clamp(it.reps + d, 0, 12);
+    else if (k === 'minutes') {
+      const m = clamp(Math.round(it.sec / 60) + d, 1, 30);
+      it.sec = m * 60;
+      if (it.restSec != null) it.restSec = it.sec;
+      if (it.secOverride != null) it.secOverride = it.sec;
+    }
+    AB.retime(r, it);
+    it.edited = true;
+    updateResult();
   });
 
   /* ================= Tabs ================= */

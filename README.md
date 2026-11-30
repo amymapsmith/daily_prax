@@ -29,6 +29,14 @@ Both approaches are rule-based and run offline. `js/recommend.js` parses the req
 
 Timing assumptions (`AB.TIMING` in `js/postures.js`): 6 seconds per breath, 15 seconds per vinyasa, 4 seconds to set up each side.
 
+### Shared behaviour
+
+- **Body parts:** besides everyday words (hips, neck, lower back), the parser knows specific muscles, bones, joints and conditions: levator scapulae, scalenes, rhomboids, rotator cuff muscles, serratus, pec minor, erector spinae, quadratus lumborum, psoas and iliacus, piriformis, glute medius, TFL and IT band, adductors, the hamstring and quad heads, gastrocnemius and soleus, plantar fascia, knee ligaments and more. If a phrase asks for something ("pain", "tight", "open") but names no body part it knows, the result says so instead of silently ignoring it.
+- **Pain** in a joint area (neck, shoulders, wrists, lower back, knees, hamstrings) leaves out postures that load it.
+- **Time for your goals:** when you state goals, at least a quarter of the session is kept for them, by shortening sun salutations (to 3 × A and 1 × B), rest, and the finishing and standing sequences first. If press prep and pranayama still crowd them out, the result says how many minutes your goals got.
+- **Every goal gets a turn:** postures are picked in turns from each goal group (hips, core, chest and shoulders, back, neck, legs) rather than by one overall score, so postures that touch many areas at once (usually deep backbends) don't take all the time.
+- **Editing the sequence:** each row has a ✕ to remove it. The gap then offers *Fill with a suggestion* (the best fit for your goals and the freed time, avoiding postures that need their own preparation), *Choose a posture* (a searchable list of everything allowed at your level, plus the Vinyasa Krama postures), *Undo*, or *Leave the gap*. Removed postures aren't suggested again. Each row has two **＋** buttons: the upper one adds a posture above it, the lower one below it (suggested or chosen from the list). Rows can be **dragged** to reorder them: anywhere on the row with a mouse, by the ⠿ grip on touch screens, or with the arrow keys when the grip has focus. Dropping on the lower half of a row puts the posture below it in that row's section, so it can go at the end of an earlier section; rest always stays last. **Clicking a row** shows it on the body map and opens controls to change its breaths (and, in Vinyasa Krama, the rounds with the breath before the hold), the rounds of sun salutations, or the minutes of pranayama, press prep and rest.
+
 ### Vinyasa Krama
 
 Based on Srivatsa Ramaswami's presentation of what he learned from Krishnamacharya over 33 years (*The Complete Book of Vinyasa Yoga*, 2005). Instead of a fixed series, it builds a practice for the day:

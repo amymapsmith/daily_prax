@@ -6,7 +6,33 @@ window.AB = window.AB || {};
 (function () {
   const JOINTS = new Set(['knees', 'wrists', 'lowerBack', 'neck', 'shoulders', 'hamstrings']);
 
+  // Specific muscles, bones, joints and conditions first, then the everyday words.
   const REGION_TERMS = [
+    // neck and upper back
+    [/levator( scapulae)?|upper trap(s|ezius)?/, ['neck', 'upperBack']],
+    [/scalen(e|es|i)\b|sternocleidomastoid|\bscm\b|sub-?occipitals?|splenius|whiplash|\bc[1-7]\b/, ['neck']],
+    [/rhomboids?|mid(dle)? trap(s|ezius)?|lower trap(s|ezius)?|thoracic|t-?spine|kyphos|scapula[re]?|shoulder ?blades?|winging/, ['upperBack']],
+    // shoulders, arms, hands
+    [/supraspinatus|infraspinatus|teres minor|subscapularis|deltoids?|labrum|\bac joint|acromi|glenohumeral|frozen shoulder|impingement/, ['shoulders']],
+    [/teres major|latissimus/, ['lats']],
+    [/serratus/, ['chest', 'lats']],
+    [/pec(toralis)? (minor|major)|sternum|intercostals?|\bribs?\b|rib ?cage/, ['chest']],
+    [/(?<!femoris )\bbiceps?\b(?! femoris)|triceps?|brachialis|brachioradialis|\belbows?\b|tennis elbow|golfer'?s elbow/, ['arms']],
+    [/carpal tunnel|forearm (flexors?|extensors?)|wrist (flexors?|extensors?)|\bthumbs?\b|\bfingers?\b|knuckles?/, ['wrists']],
+    // trunk
+    [/rectus abdominis|transvers(e|us) abdominis|\btva?\b|diastasis|six[- ]pack|pelvic floor/, ['core']],
+    [/(external|internal) obliques?|love handles/, ['obliques']],
+    [/erector spinae|\berectors?\b|multifidus|quadratus lumborum|\bql\b|\bl[1-5]\b|sacroiliac|coccyx|tailbone/, ['lowerBack']],
+    // hips and legs
+    [/iliacus|iliopsoas|sartorius|rectus femoris/, ['hipFlexors', 'quads']],
+    [/gluteus (maximus|medius|minimus)|glute (max|med|min)|deep (hip )?rotators|sciatica/, ['glutes', 'outerHips']],
+    [/iliotibial|\btfl\b|tensor fasciae latae|greater trochanter|trochanteric/, ['outerHips']],
+    [/adductor (magnus|longus|brevis)|gracilis|pectineus/, ['adductors']],
+    [/vastus (medialis|lateralis|intermedius)|\bvmo\b|patellar tendon/, ['quads', 'knees']],
+    [/biceps femoris|semitendinosus|semimembranosus|ischial|sit(ting)? bones?/, ['hamstrings']],
+    [/meniscus|\b(acl|mcl|pcl|lcl)\b|patell(a|ofemoral)|kneecap|runner'?s knee/, ['knees']],
+    [/gastrocnemius|\bgastroc\b|soleus|tibialis|shin splints|peroneal|fibula/, ['lowerLegs']],
+    [/plantar (fascia|fasciitis)|bunions?|metatarsals?|\bheels?\b|\btoes?\b/, ['feet']],
     [/\bquad(s|riceps)?\b|front of (my )?thighs?/, ['quads']],
     [/hamstrings?|back of (my )?(thigh|leg)s?/, ['hamstrings']],
     [/hip flexors?|psoas|iliopsoas/, ['hipFlexors']],
@@ -78,7 +104,7 @@ window.AB = window.AB || {};
 
   AB.parseRequest = function (text) {
     const raw = (text || '').toLowerCase();
-    const req = { targets: [], states: new Set(), exclude: new Set(), notes: [], themes: [], minutes: AB.parseTime(raw) };
+    const req = { targets: [], states: new Set(), exclude: new Set(), notes: [], themes: [], unmatched: [], minutes: AB.parseTime(raw) };
     const addTarget = (region, mode, sore = false, why = '') => {
       const existing = req.targets.find((t) => t.region === region);
       const rank = { protect: 3, strengthen: 2, release: 1, organ: 1 };
@@ -101,7 +127,13 @@ window.AB = window.AB || {};
         if (regions.includes('lowerBack') || regions.includes('upperBack')) specificBack = true;
         hits.push(...regions);
       }
-      if (!hits.length) continue;
+      if (!hits.length) {
+        // A clause that says something hurts or needs work but names no body part we know.
+        const said = clause.trim();
+        const wantsSomething = MODE_TERMS.protect.test(said) || MODE_TERMS.sore.test(said) || /tight|stiff|open|stretch|release/.test(said);
+        if (said && wantsSomething && !THEMES.some((th) => th.re.test(said))) req.unmatched.push(said);
+        continue;
+      }
       let mode = 'release';
       if (MODE_TERMS.protect.test(clause)) mode = 'protect';
       else if (MODE_TERMS.strengthen.test(clause)) mode = 'strengthen';
@@ -131,6 +163,7 @@ window.AB = window.AB || {};
     if (req.targets.some((t) => t.mode === 'protect')) {
       req.notes.push('For pain or injury, this tool only suggests what to leave out and what is gentle. Sharp, worsening or lasting pain needs a clinician.');
     }
+    for (const u of req.unmatched) req.notes.push(`Couldn't match "${u}" to a body part, so it wasn't used. Try naming the area (for example neck, upper back, hip flexors) or a common muscle name.`);
     return req;
   };
 
@@ -167,6 +200,40 @@ window.AB = window.AB || {};
   function verb(type) {
     return { stretch: 'Stretches', strengthen: 'Strengthens', compress: 'Compresses', open: 'Opens', stimulate: 'Stimulates', calm: 'Calms', caution: 'Loads' }[type];
   }
+
+  /* Interleave candidates so every goal gets postures in turn, instead of one kind (often backbends,
+     which touch many regions at once) taking all the time. Groups come from the request's targets. */
+  const GOAL_GROUP = {
+    glutes: 'hips', outerHips: 'hips', hipFlexors: 'hips', adductors: 'hips',
+    core: 'core', obliques: 'core',
+    chest: 'chest', shoulders: 'chest', lats: 'chest', arms: 'chest', wrists: 'chest',
+    upperBack: 'back', lowerBack: 'back', neck: 'neck',
+    quads: 'legs', hamstrings: 'legs', lowerLegs: 'legs', feet: 'legs', knees: 'legs',
+  };
+  AB.goalOrder = function (cands, req) {
+    const groups = {};
+    for (const t of req.targets) (groups[GOAL_GROUP[t.region] || 'organs'] = groups[GOAL_GROUP[t.region] || 'organs'] || []).push(t);
+    const overall = [...cands].sort((a, b) => b.score - a.score);
+    const keys = Object.keys(groups);
+    if (keys.length < 2) return overall;
+    const lists = keys.map((k) => {
+      const sub = { ...req, targets: groups[k], states: new Set() };
+      return cands.map((c) => ({ c, g: AB.scorePosture(c.p, sub).score + 0.02 * c.score })).filter((x) => x.g >= 1).sort((a, b) => b.g - a.g).map((x) => x.c);
+    });
+    const out = [];
+    const seen = new Set();
+    const ptr = lists.map(() => 0);
+    let added = true;
+    while (added) {
+      added = false;
+      lists.forEach((l, i) => {
+        while (ptr[i] < l.length && seen.has(l[ptr[i]].p.id)) ptr[i]++;
+        if (ptr[i] < l.length) { const c = l[ptr[i]++]; seen.add(c.p.id); out.push(c); added = true; }
+      });
+    }
+    for (const c of overall) if (!seen.has(c.p.id)) out.push(c);
+    return out;
+  };
 
   AB.scorePosture = function (p, req) {
     let s = 0;
@@ -336,19 +403,33 @@ window.AB = window.AB || {};
     const prepReserve = wheelInClosing && minutes < 75 ? ['vk-bhujangasana', 'vk-dvipada-pitham'].reduce((a, id) => a + AB.vkSeconds(AB.byId[id], 3, 2), 0) : 0;
 
     // Trim fixed parts if they overrun the budget.
-    const trims = [
+    // Finishing postures dropped first when time is short (wheel, shoulderstand and lotus kept longest).
+    const CLOSING_DROP = ['uttana-padasana', 'pindasana', 'urdhva-padmasana', 'karnapidasana', 'yoga-mudra', 'halasana', 'matsyasana', 'balasana', 'utplutih', 'sirsasana', 'paschimottanasana'];
+    const dropClosing = () => { for (const id of CLOSING_DROP) { const i = items.findIndex((it) => it.role === 'closing' && it.p.id === id); if (i >= 0) { items.splice(i, 1); return true; } } return false; };
+    const dropStanding = () => { const i = items.findIndex((it) => it.role === 'foundation' && !standingShort.includes(it.p.id)); if (i >= 0) { items.splice(i, 1); return true; } return false; };
+    // Soft trims make room for your goals (at least a quarter of the session): sun salutations down to
+    // 3 × A and 1 × B, shorter rest, then the shorter finishing and standing sequences.
+    const soft = [
       () => { const i = items.findIndex((it) => it.p.id === 'hf-press-lean'); if (i >= 0) { items.splice(i, 1); notes.push('Press Lean Isometric (optional) dropped for time.'); return true; } },
       () => { if (sunB.rounds > 1) { sunB.rounds--; return true; } },
       () => { if (sunA.rounds > 3) { sunA.rounds--; return true; } },
       () => { if (rest.restSec > 300) { rest.restSec -= 60; return true; } },
-      () => { const i = items.findIndex((it) => it.role === 'closing' && !['padmasana', 'sukhasana', 'salamba-sarvangasana', 'viparita-karani'].includes(it.p.id)); if (i >= 0) { items.splice(i, 1); return true; } },
-      () => { const i = items.findIndex((it) => it.role === 'foundation' && !standingShort.includes(it.p.id)); if (i >= 0) { items.splice(i, 1); return true; } },
-      () => { const i = items.indexOf(sunB); if (i >= 0) { items.splice(i, 1); return true; } },
+      dropClosing,
+      dropStanding,
+    ];
+    // Hard trims only make the session fit at all.
+    const hard = [
+      ...soft,
       () => { if (rest.restSec > 180) { rest.restSec -= 60; return true; } },
       () => { const pr = items.filter((it) => it.section === 'pranayama'); if (pr.length > 1) { items.splice(items.indexOf(pr[pr.length - 1]), 1); return true; } },
       () => { if (rest.restSec > 120) { rest.restSec -= 60; return true; } },
+      () => { const i = items.indexOf(sunB); if (i >= 0 && minutes < 20) { items.splice(i, 1); return true; } },
     ];
-    for (const trim of trims) while (total() > budget - prepReserve && trim());
+    const goalReserve = hasGoals ? Math.round(budget * 0.25) : 0;
+    const before = { a: sunA.rounds, b: sunB.rounds };
+    for (const trim of soft) while (total() > budget - prepReserve - goalReserve && trim());
+    for (const trim of hard) while (total() > budget - prepReserve && trim());
+    if (hasGoals && (sunA.rounds < before.a || sunB.rounds < before.b)) notes.push(`Sun salutations shortened to ${sunA.rounds} × A and ${items.includes(sunB) ? sunB.rounds : 0} × B to leave time for your goals.`);
     const pressSec = items.filter((it) => it.section === 'pressprep').reduce((a, it) => a + secOf(it), 0);
     if (pressSec) {
       notes.push(`Press prep (Handstand Factory) takes about ${Math.round(pressSec / 60)} min of your ${minutes}. Take the full rests; the reps are about quality.`);
@@ -362,7 +443,7 @@ window.AB = window.AB || {};
     let remaining = budget - total() - prepReserve;
     const chosen = [];
     if (hasGoals) {
-      const ranked = pool.map((p) => ({ p, ...scoreOf(p) })).filter((x) => x.score >= 1.5).sort((a, b) => b.score - a.score);
+      const ranked = AB.goalOrder(pool.map((p) => ({ p, ...scoreOf(p) })).filter((x) => x.score >= 1.5), req);
       for (const x of ranked) {
         const it = mk(x.p, 'targeted', x.p.section === 'standing' ? 'standing' : x.p.section);
         const sec = secOf(it);
@@ -400,6 +481,11 @@ window.AB = window.AB || {};
       notes.push('This mixes postures from more than one series — not traditional Mysore sequencing, but useful for a targeted practice. Postures stay in their usual series order.');
     }
     items.push(...chosen);
+    const goalSec = chosen.filter((c) => c.role === 'targeted').reduce((a, c) => a + secOf(c), 0);
+    if (hasGoals && goalSec < budget * 0.15) {
+      const extras = [pressPrep && 'press prep', pranayama && 'pranayama'].filter(Boolean);
+      notes.push(`Only ${Math.round(goalSec / 60)} min went to postures for your goals${extras.length ? `: ${extras.join(' and ')} and the fixed parts of the practice took the rest` : ''}. Allow more time${extras.length ? ` or leave out ${extras.join(' or ')}` : ''} for a more targeted practice.`);
+    }
 
     // Preparation before deep backbends picked out of series order (Vinyasa Krama prep: cobra, locust, bridge).
     remaining += prepReserve;
@@ -453,6 +539,6 @@ window.AB = window.AB || {};
     // Only report exclusions that matter for this request.
     const relevantExcluded = excluded.filter((x, i, arr) => arr.findIndex((y) => y.p.id === x.p.id) === i)
       .filter((x) => practised.has(x.p.series));
-    return { items, totalSec: items.reduce((a, it) => a + it.sec, 0), budgetSec: budget, excluded: relevantExcluded, notes, req, hasGoals };
+    return { items, totalSec: items.reduce((a, it) => a + it.sec, 0), budgetSec: budget, excluded: relevantExcluded, notes, req, hasGoals, approach: 'ashtanga', level, maxLevel, removed: [] };
   };
 })();
