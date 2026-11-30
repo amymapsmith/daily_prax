@@ -121,6 +121,7 @@
     else if (sel.kind === 'posture') renderPosture(AB.byId[sel.id]);
     else if (sel.kind === 'series') renderSeries(sel.id);
     else if (sel.kind === 'region') renderRegion(sel.id);
+    if (sel) details.insertAdjacentHTML('afterbegin', '<button type="button" class="link-btn clear-sel" title="Back to the overview (Esc)">✕ Clear selection</button>');
     stageX.render();
     markActive();
   }
@@ -132,6 +133,7 @@
       <p>The library has the <strong>Ashtanga</strong> series and Srivatsa Ramaswami's <strong>Vinyasa Krama</strong> sequences and pranayama. Use the tabs above the list to switch.</p>
       <p>Every effect is tagged with how it is backed (a study, anatomy, general evidence, a hypothesis or tradition) and numbered to its sources.</p>
       <p>Use <strong>Design</strong> to describe how you feel and how long you have, and get a sequence.</p>
+      <p class="muted">To come back to this overview, click the title, an empty part of the page or the body diagram, or press Esc.</p>
       <a class="gallery-link" href="gallery.html">See every posture illustrated →</a></div>`;
   }
 
@@ -223,6 +225,7 @@
     if (b.dataset.series) select({ kind: 'series', id: b.dataset.series });
   });
   details.addEventListener('click', (e) => {
+    if (e.target.closest('.clear-sel')) { select(null); return; }
     const c = e.target.closest('[data-src]');
     if (c) { e.preventDefault(); const t = details.querySelector(`#src-${c.dataset.src}`); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1200); } return; }
     const b = e.target.closest('.region-link');
@@ -376,6 +379,32 @@
   window.addEventListener('hashchange', () => {
     if (location.hash === '#design' || location.hash === '#prescribe') showView('prescribe');
     else if (location.hash === '#explore') showView('explore');
+  });
+
+  /* ================= Back to the default view ================= */
+  // Explore: clear the selected posture, series or body part. Design: show the whole sequence again.
+  function resetView() {
+    if (!$('#view-explore').hidden) { if (selection) select(null); }
+    else if (lastResult && !$('#rx-map-reset').hidden) showWholeSequence();
+  }
+  $('.home-link').addEventListener('click', (e) => {
+    e.preventDefault();
+    showView('explore');
+    select(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  // A click on empty space resets: anywhere outside controls, including the body diagram's background and
+  // outline, but not inside the posture list or details panels, where a stray click while reading shouldn't.
+  const INTERACTIVE = 'button, a, input, textarea, select, label, summary, details, .region, .rx-item, .bm-tip, .tabs';
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || !e.target.closest || e.target.closest(INTERACTIVE)) return;
+    if (e.target.closest('.panel') && !e.target.closest('.stage')) return;
+    if (window.getSelection && String(window.getSelection()).length) return; // finishing a text selection
+    resetView();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+    resetView();
   });
 
   // Init

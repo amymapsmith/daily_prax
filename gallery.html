@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Posture Gallery</title>
-  <link rel="stylesheet" href="styles.css?v=43">
+  <link rel="stylesheet" href="styles.css?v=47">
   <style>
     .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; padding: 16px 24px; }
     .gallery .card { padding: 10px; text-align: center; }
@@ -18,12 +18,12 @@
 <body>
   <header class="top"><div class="brand"><h1>Posture Gallery</h1><p class="tag">Every illustration in <a href="index.html">Daily Practice</a></p></div></header>
   <main class="gallery" id="g"></main>
-  <script src="js/regions.js?v=43"></script>
-  <script src="js/postures.js?v=43"></script>
-  <script src="js/sources.js?v=43"></script>
-  <script src="js/vinyasakrama.js?v=43"></script>
-  <script src="js/poses.js?v=43"></script>
-  <script src="js/figures.js?v=43"></script>
+  <script src="js/regions.js?v=47"></script>
+  <script src="js/postures.js?v=47"></script>
+  <script src="js/sources.js?v=47"></script>
+  <script src="js/vinyasakrama.js?v=47"></script>
+  <script src="js/poses.js?v=47"></script>
+  <script src="js/figures.js?v=47"></script>
   <script>
     document.getElementById('g').innerHTML = AB.SERIES.filter((s) => AB.POSTURES.some((p) => p.series === s.id)).map((s) =>
       `<h2>${s.name}</h2>` + AB.POSTURES.filter((p) => p.series === s.id).map((p) =>
